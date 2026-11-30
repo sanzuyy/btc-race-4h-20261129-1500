@@ -38,7 +38,7 @@ const SYMBOL = 'CBBTC';
 /** Anchor window: mean of the last ANCHOR_BARS + 1 closes. */
 const ANCHOR_BARS = 5;
 /** Buy when close <= anchor * (10000 - DIP_BPS) / 10000. */
-const DIP_BPS = 7n;
+const DIP_BPS = 8n;
 /** Sell a slice when close >= avgCost * (10000 + UP_BPS) / 10000. */
 const UP_BPS = 15n;
 /** One slice, in quote units (USDC has 6 decimals): $125. */
