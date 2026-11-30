@@ -36,17 +36,17 @@ import {
 
 const SYMBOL = 'CBBTC';
 /** Anchor window: mean of the last ANCHOR_BARS + 1 closes. */
-const ANCHOR_BARS = 5;
+const ANCHOR_BARS = 10;
 /** Buy when close <= anchor * (10000 - DIP_BPS) / 10000. */
-const DIP_BPS = 8n;
+const DIP_BPS = 6n;
 /** Sell a slice when close >= avgCost * (10000 + UP_BPS) / 10000. */
-const UP_BPS = 15n;
+const UP_BPS = 8n;
 /** One slice, in quote units (USDC has 6 decimals): $125. */
 const SLICE = 125_000_000n;
 /** Never hold more than $1,000 of the asset (the starting capital). */
 const MAX_POSITION = 1_000_000_000n;
 /** Sell everything when the position is worth this far under its cost. */
-const STOP_BPS = 150n;
+const STOP_BPS = 100n;
 /** Cap how far a fill may move from the latest close, in bps. */
 const MAX_SLIPPAGE_BPS = 200;
 /** Minimum notional of one order, in quote units: $100. */
