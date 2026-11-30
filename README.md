@@ -12,7 +12,7 @@ A full-size round trip on these bars costs about 16 bps (4 bps fee + 2 bps slipp
 
 - **Anchor:** mean of the last 11 closes.
 - **Buy** one $125 slice when the close dips at least 6 bps under the anchor, while the position is worth under $1,000.
-- **Sell** one $125 slice when the close is at least 15 bps above the position's average cost price.
+- **Sell** one $125 slice when the close is at least 10 bps above the position's average cost price.
 - **Stop-loss:** sell everything if the position is worth 100 bps or more under its cost.
 - Long-only, one position, at most one order per bar, fills at the next bar's open. Fully deterministic (integer math only, no clock, no randomness), so two runs on the same bars answer identically.
 
@@ -20,7 +20,7 @@ Slices are never smaller than $125 — comfortably above the $100 minimum notion
 
 ## Local verification
 
-Backtested against the kit's exact fill math (fee 4 bps, slippage 2 bps, constant-product impact on the bar's open depth): dev-window net PnL +$1.34, 122 trades, max drawdown ~2.5%. Verify with the kit's own grader:
+Graded with the kit's own grader on the published 24-hour dev window (exact fill math: fee 4 bps, slippage 2 bps, constant-product impact on the bar's open depth): net PnL **+$1.27**, 124 trades, max drawdown 2.56%, 0 rejected orders — passes the dev gate (net PnL above $0), so the entry races. Verify with:
 
 ```
 node cli/makefun.mjs grade-local --kit <kit-dir> --bot . --driver process
