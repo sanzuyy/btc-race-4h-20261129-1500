@@ -15,7 +15,7 @@
 //     remains. Slices are never smaller than $125, comfortably above the
 //     $100 minimum notional, so a sell of one slice is never refused for
 //     being worth too little.
-//   * Sell one $125 slice when the close is at least 15 bps above the
+//   * Sell one $125 slice when the close is at least 10 bps above the
 //     position's average cost price (cost includes the fees already paid).
 //   * Sell the whole position if it is worth 100 bps or more under its cost.
 //   * At most one order per bar; buys and sells both fill at the next bar's
@@ -38,9 +38,9 @@ const SYMBOL = 'CBBTC';
 /** Anchor window: mean of the last ANCHOR_BARS + 1 closes. */
 const ANCHOR_BARS = 10;
 /** Buy when close <= anchor * (10000 - DIP_BPS) / 10000. */
-const DIP_BPS = 7n;
+const DIP_BPS = 6n;
 /** Sell a slice when close >= avgCost * (10000 + UP_BPS) / 10000. */
-const UP_BPS = 8n;
+const UP_BPS = 10n;
 /** One slice, in quote units (USDC has 6 decimals): $125. */
 const SLICE = 125_000_000n;
 /** Never hold more than $1,000 of the asset (the starting capital). */

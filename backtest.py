@@ -324,7 +324,7 @@ def run_grid(bars, decide):
                     if price * BPS <= ref_close * (BPS + MAX_SLIP_BPS):
                         cash -= amt
                         qty += q
-                        cost += spend
+                        cost += amt  # engine: cost += full notional (fee included)
                         trades += 1
             else:
                 if amt > 0 and amt <= qty:
@@ -517,7 +517,7 @@ def run_dual(bars, decide):
                     price, spend, fee, q = buy_fill(amt, opens[i], depth)
                     if price * BPS <= ref_close * (BPS + MAX_SLIP_BPS):
                         cash -= amt
-                        lots.append({'qty': q, 'cost': spend, 'leg': leg, 'bar': i - 1})
+                        lots.append({'qty': q, 'cost': amt, 'leg': leg, 'bar': i - 1})
                         trades += 1
             else:
                 # sell amt qty from lots of `leg` (FIFO), or 'all'
@@ -696,6 +696,90 @@ def make_grid4(slice_usd=125, dip_bps=8, up_bps=15, anchor_bars=5, sl_bps=150,
             return None
         if c * 10000 <= anchor * (10000 - dip) and st['cash'] >= MIN_NOTIONAL:
             stt['last_trade_bar'] = i
+            return ('buy', min(slice_units, st['cash']))
+        return None
+    return decide
+
+
+def make_grid5(slice_usd=125, dip_bps=8, up_bps=10, anchor_bars=5, sl_bps=100,
+               tight_dip=6, tight_up=6, pace_bars=12, lag=2, max_pos_usd=1000):
+    """Pace-adaptive grid: base bands normally; if trades fall behind the pace
+    needed for 20 trades per 240 bars (1 per `pace_bars`), switch to tight bands
+    until the pace recovers."""
+    slice_units = slice_usd * 1_000_000
+    max_pos = max_pos_usd * 1_000_000
+
+    def decide(i, closes, st):
+        if i < anchor_bars:
+            return None
+        c = closes[i]
+        anchor = sum(closes[i - anchor_bars:i + 1]) / (anchor_bars + 1)
+        # pace check: trades so far vs bars seen
+        expected = i / pace_bars
+        tight = st['trades'] < expected - lag
+        dip = tight_dip if tight else dip_bps
+        up = tight_up if tight else up_bps
+        if st['qty'] > 0:
+            val = value(st['qty'], c)
+            if val * 10000 <= st['cost'] * (10000 - sl_bps):
+                return ('sell', st['qty'])
+            avg_px = st['cost'] * 10**13 // st['qty'] // 10**6
+            if c * 10000 >= avg_px * (10000 + up):
+                q = min(slice_units * 10**13 // (c * 10**6), st['qty'])
+                return ('sell', q)
+            if val < max_pos and c * 10000 <= anchor * (10000 - dip):
+                amt = min(slice_units, st['cash'], max_pos - val)
+                if amt >= MIN_NOTIONAL:
+                    return ('buy', amt)
+            return None
+        if c * 10000 <= anchor * (10000 - dip) and st['cash'] >= MIN_NOTIONAL:
+            return ('buy', min(slice_units, st['cash']))
+        return None
+    return decide
+
+
+def make_grid6(slice_usd=125, dip_bps=8, up_bps=10, anchor_bars=5, sl_bps=100,
+               pace_bars=12, lag=6, filler_up_bps=3, filler_max_hold=10, max_pos_usd=1000):
+    """Base grid + bounded filler: when flat and at least `lag` trades behind the
+    pace for 20 trades per 240 bars, buy one slice at market; exit it at +filler_up_bps
+    or after filler_max_hold bars, whichever first."""
+    slice_units = slice_usd * 1_000_000
+    max_pos = max_pos_usd * 1_000_000
+    stt = {'filler_bar': -1, 'filler_close': 0}
+
+    def decide(i, closes, st):
+        if i < anchor_bars:
+            return None
+        c = closes[i]
+        anchor = sum(closes[i - anchor_bars:i + 1]) / (anchor_bars + 1)
+        if stt['filler_bar'] >= 0:
+            # holding a filler slice: exit on small profit or timeout
+            if st['qty'] == 0:
+                stt['filler_bar'] = -1
+                return None
+            if c * 10000 >= stt['filler_close'] * (10000 + filler_up_bps) or i - stt['filler_bar'] >= filler_max_hold:
+                stt['filler_bar'] = -1
+                return ('sell', st['qty'])
+            return None
+        if st['qty'] > 0:
+            val = value(st['qty'], c)
+            if val * 10000 <= st['cost'] * (10000 - sl_bps):
+                return ('sell', st['qty'])
+            avg_px = st['cost'] * 10**13 // st['qty'] // 10**6
+            if c * 10000 >= avg_px * (10000 + up_bps):
+                q = min(slice_units * 10**13 // (c * 10**6), st['qty'])
+                return ('sell', q)
+            if val < max_pos and c * 10000 <= anchor * (10000 - dip_bps):
+                amt = min(slice_units, st['cash'], max_pos - val)
+                if amt >= MIN_NOTIONAL:
+                    return ('buy', amt)
+            return None
+        # flat: base dip-buy, or filler when far behind pace
+        if c * 10000 <= anchor * (10000 - dip_bps) and st['cash'] >= MIN_NOTIONAL:
+            return ('buy', min(slice_units, st['cash']))
+        if st['trades'] < i / pace_bars - lag and st['cash'] >= MIN_NOTIONAL:
+            stt['filler_bar'] = i
+            stt['filler_close'] = c
             return ('buy', min(slice_units, st['cash']))
         return None
     return decide
