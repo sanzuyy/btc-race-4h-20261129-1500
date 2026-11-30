@@ -49,6 +49,8 @@ const MAX_POSITION = 1_000_000_000n;
 const STOP_BPS = 100n;
 /** Cap how far a fill may move from the latest close, in bps. */
 const MAX_SLIPPAGE_BPS = 200;
+/** Minimum notional of one order, in quote units: $100. */
+const MIN_NOTIONAL = 100_000_000n;
 
 const BPS = 10_000n;
 
@@ -68,7 +70,7 @@ function anchor(): bigint | null {
 /** The average cost price of a held position, in the bar's price units. */
 function avgCostPrice(qty: bigint, cost: bigint): bigint {
   // value(qty, px) = qty * px * 10^6 / 10^13, so px = cost * 10^13 / (qty * 10^6).
-  return (cost * 10n ** 13n) / (qty * 10n ** 6n);
+  return (cost * 10n ** 13n) / qty / 10n ** 6n;
 }
 
 /** How much asset $125 buys at this close, in qty units. */
@@ -113,39 +115,41 @@ await runBars({
           } satisfies SellInput,
         ];
       }
-      // Add another slice on a fresh dip, while there is room for a full one.
-      if (
-        ref !== null &&
-        close * BPS <= ref * (BPS - DIP_BPS) &&
-        worth + SLICE <= MAX_POSITION &&
-        state.cash >= SLICE
-      ) {
-        return [
-          {
-            side: 'buy',
-            symbol: SYMBOL,
-            notional_quote_units: SLICE,
-            max_slippage_bps: MAX_SLIPPAGE_BPS,
-          } satisfies BuyInput,
-        ];
+      // Add another slice on a fresh dip, while there is room for at least
+      // a $100 slice (the minimum notional): a partial slice is fine.
+      if (ref !== null && close * BPS <= ref * (BPS - DIP_BPS)) {
+        const room = MAX_POSITION - worth;
+        let amount = SLICE;
+        if (room < amount) amount = room;
+        if (state.cash < amount) amount = state.cash;
+        if (amount >= MIN_NOTIONAL) {
+          return [
+            {
+              side: 'buy',
+              symbol: SYMBOL,
+              notional_quote_units: amount,
+              max_slippage_bps: MAX_SLIPPAGE_BPS,
+            } satisfies BuyInput,
+          ];
+        }
       }
       return [];
     }
 
     // Flat: open the first slice on a dip under the anchor.
-    if (
-      ref !== null &&
-      close * BPS <= ref * (BPS - DIP_BPS) &&
-      state.cash >= SLICE
-    ) {
-      return [
-        {
-          side: 'buy',
-          symbol: SYMBOL,
-          notional_quote_units: SLICE,
-          max_slippage_bps: MAX_SLIPPAGE_BPS,
-        } satisfies BuyInput,
-      ];
+    if (ref !== null && close * BPS <= ref * (BPS - DIP_BPS)) {
+      let amount = SLICE;
+      if (state.cash < amount) amount = state.cash;
+      if (amount >= MIN_NOTIONAL) {
+        return [
+          {
+            side: 'buy',
+            symbol: SYMBOL,
+            notional_quote_units: amount,
+            max_slippage_bps: MAX_SLIPPAGE_BPS,
+          } satisfies BuyInput,
+        ];
+      }
     }
     return [];
   },
